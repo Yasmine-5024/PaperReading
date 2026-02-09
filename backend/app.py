@@ -1,21 +1,25 @@
 import os
 import uuid
 import shutil
+import json
 from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.encoders import jsonable_encoder
 from dotenv import load_dotenv
+from pydantic import BaseModel
+
+from langchain_openai import ChatOpenAI
+from langchain_core.output_parsers import JsonOutputParser, StrOutputParser
+
+# --- New Imports ---
+from .graph import app_graph
+from .prompts import GENERATE_FLASHCARDS_PROMPT, GENERATE_SECTION_FLASHCARDS_PROMPT, SUMMARIZE_TEXT_PROMPT
+# Note: we don't need to import nodes here, the graph handles it
 
 load_dotenv()
 
-from .graph import app_graph
-from .pdf_reader import extract_pages
-from langchain_openai import ChatOpenAI
-from langchain_core.output_parsers import JsonOutputParser, StrOutputParser
-from .prompts import GENERATE_FLASHCARDS_PROMPT, GENERATE_SECTION_FLASHCARDS_PROMPT, SUMMARIZE_TEXT_PROMPT
-
 app = FastAPI(title="Paper to Study")
-
-from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,7 +58,7 @@ async def generate_notes(paper_id: str):
     with open(file_path, "rb") as f:
         pdf_bytes = f.read()
         
-    # Define initial state
+    # Define initial state matching the Schema
     initial_state = {
         "paper_id": paper_id,
         "pdf_bytes": pdf_bytes,
@@ -64,12 +68,11 @@ async def generate_notes(paper_id: str):
         "glossary": [],
         "key_claims": [],
         "flashcards": [],
-        "quality_report": None,
+        # "quality_report": None, # Optional
         "final_markdown": ""
     }
     
     # Run the graph
-    # For MVP we run it asynchronously to not block the server loop
     try:
         final_state = await app_graph.ainvoke(initial_state)
     except Exception as e:
@@ -82,9 +85,7 @@ async def generate_notes(paper_id: str):
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(markdown_content)
 
-    # Save structured JSON state (for frontend)
-    # We need to serialize Pydantic models if they are present
-    from fastapi.encoders import jsonable_encoder
+    # Save structured JSON state
     json_path = os.path.join(OUTPUT_DIR, f"{paper_id}.json")
     
     # Clean state for saving (remove bytes)
@@ -93,7 +94,6 @@ async def generate_notes(paper_id: str):
         del state_to_save["pdf_bytes"]
         
     with open(json_path, "w", encoding="utf-8") as f:
-        import json
         json.dump(jsonable_encoder(state_to_save), f, ensure_ascii=False, indent=2)
         
     return {
@@ -126,8 +126,6 @@ async def get_paper_json(paper_id: str):
     return FileResponse(json_path, media_type="application/json")
 
 
-from pydantic import BaseModel
-
 class GenerateFlashcardsRequest(BaseModel):
     section_name: str = None
 
@@ -138,17 +136,14 @@ async def generate_more_flashcards(paper_id: str, request: GenerateFlashcardsReq
     if not os.path.exists(json_path):
         raise HTTPException(status_code=404, detail="Paper data not found. Run /generate first.")
         
-    import json
     with open(json_path, "r", encoding="utf-8") as f:
         data = json.load(f)
         
-    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.7) # Higher temp for variety
+    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.7)
     
     try:
         if request.section_name:
             # Section specific generation
-            # We might need to look in 'sections' (raw text) or 'section_summaries'
-            # let's try raw sections first if available, else summaries
             section_content = data.get("sections", {}).get(request.section_name)
             if not section_content:
                  section_content = data.get("section_summaries", {}).get(request.section_name)
@@ -163,8 +158,7 @@ async def generate_more_flashcards(paper_id: str, request: GenerateFlashcardsReq
             })
             
         else:
-            # General generation (surprise me)
-            # Use summaries + glossary + claims
+            # General generation
             combined_summaries = "\n".join([f"{k}: {v}" for k, v in data.get("section_summaries", {}).items()])
             glossary_text = "\n".join([f"{item['term']}: {item['definition']}" for item in data.get("glossary", [])])
             claims_text = "\n".join(data.get("key_claims", []))

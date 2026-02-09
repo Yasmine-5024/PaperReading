@@ -77,9 +77,9 @@ export default function PdfViewer({ url }) {
     return (
         <div className="pdf-viewer-container" ref={containerRef}>
             <div className="pdf-viewer-header">
-                <div>
+                {/* <div>
                     <strong>PDF Reader</strong>
-                </div>
+                </div> */}
                 <div className="zoom-controls">
                     <button className="zoom-btn" onClick={zoomOut} title="Zoom Out">-</button>
                     <span>{Math.round(scale * 100)}%</span>

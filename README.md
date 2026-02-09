@@ -1,6 +1,7 @@
-# Paper to Study Notes Agent 📚
+# LangGraph-based Multi-Agent Paper Understanding System 📚
 
-An intelligent agent that converts PDF research papers into structured study notes, flashcards, and summaries using LangGraph and OpenAI.
+An intelligent multi-agent system that converts PDF research papers into structured study notes, flashcards, and summaries using LangGraph and OpenAI.
+Built to demonstrate advanced AI workflow architecture.
 
 ## Features
 - 📄 **PDF Text Extraction**: Extracts text from uploaded PDFs.
@@ -12,8 +13,9 @@ An intelligent agent that converts PDF research papers into structured study not
 - 📤 **Markdown Export**: Outputs a clean, formatted Markdown file.
 
 ## Architecture
-The agent uses a graph-based workflow:
-`Ingest -> Parse -> Summarize -> Glossary -> Claims -> Flashcards -> Quality Check -> (Retry if needed) -> Export`
+The system uses a sophisticated multi-agent graph workflow:
+`Ingest -> Agent:Parse -> Agent:Summarize -> Agent:Glossary -> Agent:Claims -> Agent:Flashcards -> Agent:QualityCheck -> (Retry loop) -> Export`
+Each step is a modular node in the LangGraph, allowing for independent optimization and state management.
 
 ## Usage
 
